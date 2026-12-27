@@ -43,9 +43,13 @@ def _group_vwap(typical: pd.Series, volume: pd.Series, session_id: pd.Series):
     cumulative_pv = pv.groupby(session_id, sort=False).cumsum()
     cumulative_vol = vol.groupby(session_id, sort=False).cumsum()
     vwap = cumulative_pv / cumulative_vol
-    squared_diff = ((typical - vwap) ** 2 * volume).where(valid)
-    cumulative_var_num = squared_diff.groupby(session_id, sort=False).cumsum()
-    sigma = np.sqrt((cumulative_var_num / cumulative_vol).clip(lower=0))
+    # E[x^2] - E[x]^2 is the causal weighted population variance.
+    # Using (x - current_vwap)^2 per historical bar would be incorrect because
+    # each prior observation's center changes as new bars arrive.
+    px2 = (typical.pow(2) * volume).where(valid)
+    cumulative_px2 = px2.groupby(session_id, sort=False).cumsum()
+    variance = cumulative_px2 / cumulative_vol - vwap.pow(2)
+    sigma = np.sqrt(variance.clip(lower=0))
     return vwap, sigma
 
 def calculate_vwap_features(bars: pd.DataFrame, *, timestamp_col: str = "timestamp") -> pd.DataFrame:
