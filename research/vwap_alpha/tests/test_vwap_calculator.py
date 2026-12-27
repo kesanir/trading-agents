@@ -48,3 +48,11 @@ def test_globex_vwap_resets_on_next_trade_date():
     result = calculate_vwap_features(frame)
     assert result["globex_vwap"].iloc[0] == pytest.approx(100)
     assert result["globex_vwap"].iloc[1] == pytest.approx(200)
+
+
+def test_multiple_contracts_are_never_blended():
+    frame = bars(["2026-12-21 14:30:00", "2026-12-21 14:30:00"], [100, 200], [1, 1])
+    frame["ticker"] = ["NQH7", "NQM7"]
+    result = calculate_vwap_features(frame)
+    assert result["rth_vwap"].tolist() == pytest.approx([100, 200])
+    assert result["globex_vwap"].isna().all()
