@@ -36,12 +36,14 @@ def _session_labels(ts_utc: pd.Series) -> tuple[pd.Series, pd.Series]:
     globex_id = pd.Series(globex_date, index=ts_utc.index).astype("string").where(globex_valid)
     return rth_id, globex_id
 
-def _group_vwap(typical: pd.Series, volume: pd.Series, session_id: pd.Series):
+def _group_vwap(typical: pd.Series, volume: pd.Series, session_id: pd.Series,
+                instrument: pd.Series | None = None):
     valid = session_id.notna() & volume.gt(0)
     pv = (typical * volume).where(valid)
     vol = volume.where(valid)
-    cumulative_pv = pv.groupby(session_id, sort=False).cumsum()
-    cumulative_vol = vol.groupby(session_id, sort=False).cumsum()
+    keys = [instrument, session_id] if instrument is not None else session_id
+    cumulative_pv = pv.groupby(keys, sort=False).cumsum()
+    cumulative_vol = vol.groupby(keys, sort=False).cumsum()
     vwap = cumulative_pv / cumulative_vol
     # E[x^2] - E[x]^2 is the causal weighted population variance.
     # Using (x - current_vwap)^2 per historical bar would be incorrect because
@@ -73,8 +75,11 @@ def calculate_vwap_features(bars: pd.DataFrame, *, timestamp_col: str = "timesta
     typical = (out["high"] + out["low"] + out["close"]) / 3.0
     rth_id, globex_id = _session_labels(ts)
     out["rth_session_id"], out["globex_session_id"] = rth_id, globex_id
-    out["rth_vwap"], out["rth_sigma"] = _group_vwap(typical, out["volume"], rth_id)
-    out["globex_vwap"], out["globex_sigma"] = _group_vwap(typical, out["volume"], globex_id)
+    instrument_col = next((c for c in ("ticker", "symbol", "instrument_id") if c in out.columns), None)
+    instrument = out[instrument_col].astype("string") if instrument_col else None
+    # Never blend separate futures contracts when a file contains multiple tickers.
+    out["rth_vwap"], out["rth_sigma"] = _group_vwap(typical, out["volume"], rth_id, instrument)
+    out["globex_vwap"], out["globex_sigma"] = _group_vwap(typical, out["volume"], globex_id, instrument)
     for anchor in ("rth", "globex"):
         vwap, sigma = out[f"{anchor}_vwap"], out[f"{anchor}_sigma"]
         out[f"{anchor}_upper_1sigma"] = vwap + sigma
