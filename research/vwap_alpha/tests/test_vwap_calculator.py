@@ -35,3 +35,16 @@ def test_zero_volume_does_not_create_vwap():
     frame = bars(["2026-12-21 14:30:00"], [100], [0])
     result = calculate_vwap_features(frame)
     assert pd.isna(result["rth_vwap"].iloc[0])
+
+def test_weighted_population_sigma_is_causal_and_correct():
+    frame = bars(["2026-12-21 14:30:00", "2026-12-21 14:31:00"], [100, 102], [1, 1])
+    result = calculate_vwap_features(frame)
+    assert result["rth_vwap"].iloc[1] == pytest.approx(101)
+    assert result["rth_sigma"].iloc[1] == pytest.approx(1.0)
+    assert result["rth_upper_2sigma"].iloc[1] == pytest.approx(103.0)
+
+def test_globex_vwap_resets_on_next_trade_date():
+    frame = bars(["2026-12-21 14:30:00", "2026-12-21 23:00:00"], [100, 200], [1, 1])
+    result = calculate_vwap_features(frame)
+    assert result["globex_vwap"].iloc[0] == pytest.approx(100)
+    assert result["globex_vwap"].iloc[1] == pytest.approx(200)
